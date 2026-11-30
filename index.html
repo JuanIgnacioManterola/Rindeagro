@@ -11047,11 +11047,13 @@ function detectarCampanas() {
   })
   // Devuelve todo menos la actual por calendario; las cerradas se mantienen
   // aunque caigan en ese rango (es justamente para que aparezcan).
+  // Orden desc por `end`: la cerrada 2026 (end = fecha_cosecha 30/11/2026)
+  // queda ARRIBA de 2025/26 (end = 30/06/2026), que es lo que el user espera.
   return Object.values(set)
     .filter(function(c){ return c.id !== actualLabel })
     .sort(function(a,b){
       var ra = getCampanaRange(a.id), rb = getCampanaRange(b.id)
-      return rb.start - ra.start
+      return rb.end - ra.end
     })
 }
 
@@ -11139,7 +11141,19 @@ window.toggleCampanasAnteriores = function() {
   }
   document.addEventListener('click', function(e){
     if (!window._uiV2 || !window._uiV2()) return
-    if (e.target.closest('#panel-campanas-ant') || e.target.closest('#btn-camp-ant')) return
+    // closest() falla acá porque _ui2FixCampBtn() reemplaza el innerHTML del
+    // botón al abrir el panel, y e.target queda "huérfano" del DOM. Usamos
+    // coordenadas de clientX/clientY vs el rect del botón+panel para saber
+    // si el click fue adentro o afuera.
+    var btn = document.getElementById('btn-camp-ant')
+    var pnl = document.getElementById('panel-campanas-ant')
+    var dentroDe = function(el){
+      if (!el) return false
+      var r = el.getBoundingClientRect()
+      if (!r || !r.width) return false
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+    }
+    if (dentroDe(btn) || dentroDe(pnl)) return
     _ui2CampPanelCerrar()
   })
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && window._uiV2 && window._uiV2()) _ui2CampPanelCerrar() })

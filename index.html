@@ -17643,15 +17643,20 @@ async function aceptarInvitacionPendiente(userId) {
     } catch(e) {}
 
     // 6. INSERT en equipo (manejar UNIQUE(owner_id, miembro_id) por race condition)
+    // Si la invitación vino con teléfono asignado (flujo de WhatsApp del bot),
+    // lo usamos para precargar equipo.whatsapp — así el bot reconoce al nuevo
+    // operario sin que tenga que ir a Mi Plan a cargarlo a mano.
+    var payloadEquipo = {
+      owner_id: inv.owner_id,
+      miembro_id: userId,
+      rol: inv.rol || 'colaborador',
+      nombre_display: nombreMiembro,
+      permisos: inv.permisos || {},
+      activo: true
+    }
+    if (inv.telefono_asignado) payloadEquipo.whatsapp = inv.telefono_asignado
     var insRes = await _withTimeout(
-      sb.from('equipo').insert({
-        owner_id: inv.owner_id,
-        miembro_id: userId,
-        rol: inv.rol || 'colaborador',
-        nombre_display: nombreMiembro,
-        permisos: inv.permisos || {},
-        activo: true
-      })
+      sb.from('equipo').insert(payloadEquipo)
     )
     if (insRes.error) {
       var em = insRes.error.message || ''

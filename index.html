@@ -4779,11 +4779,15 @@ async function _refrescarRentabilidadVistaActual(opts) {
       _restGet('/gastos_estructura?owner_id=eq.'+qs+'&order=created_at.desc&select=*'),
       _restGet('/activos_amortizables?owner_id=eq.'+qs+'&order=created_at.desc&select=*'),
       _restGet('/fletes?owner_id=eq.'+qs+'&order=fecha.desc&select=*'),
+      _restGet('/analisis_suelo?usuario_id=eq.'+qs+'&order=fecha.desc&select=*'),
+      _restGet('/lluvias?usuario_id=eq.'+qs+'&order=fecha.desc&select=*'),
     ])
     if (results[0].status==='fulfilled' && Array.isArray(results[0].value)) gastos = results[0].value
     if (results[1].status==='fulfilled' && Array.isArray(results[1].value)) gastosEstructura = results[1].value
     if (results[2].status==='fulfilled' && Array.isArray(results[2].value)) activosAmort = results[2].value
     if (results[3].status==='fulfilled' && Array.isArray(results[3].value)) fletes = results[3].value
+    if (results[4].status==='fulfilled' && Array.isArray(results[4].value)) analisisS = results[4].value
+    if (results[5].status==='fulfilled' && Array.isArray(results[5].value)) lluvias = results[5].value
     try { _guardarCache() } catch(e) {}
     // Re-render de lo que esté visible
     if (opts.renderCampoRent !== false) {
@@ -4791,6 +4795,17 @@ async function _refrescarRentabilidadVistaActual(opts) {
     }
     try { if (typeof renderRentabilidadTotal==='function' && document.getElementById('mod-rentabilidad')?.classList.contains('active')) renderRentabilidadTotal() } catch(e) {}
     try { if (typeof renderEstructura==='function' && document.getElementById('mod-estructura')?.classList.contains('active')) renderEstructura() } catch(e) {}
+    // Vista detalle del campo: refrescar el semáforo y la evolución de suelo
+    // + lluvias cuando el bot haya cargado algo nuevo por WhatsApp.
+    try {
+      if (typeof renderDetSuelo==='function' && document.getElementById('sec-suelo')?.classList.contains('active')) renderDetSuelo()
+    } catch(e) {}
+    try {
+      if (typeof renderSuelo==='function' && document.getElementById('mod-suelo')?.classList.contains('active')) renderSuelo()
+    } catch(e) {}
+    try {
+      if (typeof renderDetLluvias==='function' && document.getElementById('sec-lluvias')?.classList.contains('active')) renderDetLluvias()
+    } catch(e) {}
   } catch(e) { console.warn('[Rentabilidad] refresh REST falló:', e.message) }
 }
 window._refrescarRentabilidadVistaActual = _refrescarRentabilidadVistaActual

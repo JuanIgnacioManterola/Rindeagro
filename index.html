@@ -1558,6 +1558,7 @@ html.ui-v2 .notif-empty{font-size:14px;padding:36px 20px}
           <div class="v1-only" style="font-size:12px;color:rgba(250,247,240,.6);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;font-weight:600">Campo seleccionado</div>
           <div style="font-size:32px;font-weight:800;color:#fff;font-family:'Playfair Display',serif;line-height:1.1" id="det-campo-nombre">—</div>
           <div class="v1-only" style="font-size:14px;color:rgba(250,247,240,.75);margin-top:6px;font-weight:500" id="det-campo-meta">—</div>
+          <div id="det-campo-cerrada" style="display:none;margin-top:10px;padding:6px 12px;background:rgba(34,197,94,.18);border:1px solid rgba(134,239,172,.45);border-radius:999px;color:#dcfce7;font-size:12px;font-weight:600;font-family:'DM Sans',sans-serif;max-width:max-content"></div>
           <div class="ui2-only ui2-det-chips" id="ui2-det-chips"></div>
         </div>
         <div style="display:flex;gap:6px">
@@ -4801,6 +4802,7 @@ async function _refrescarRentabilidadVistaActual(opts) {
       _restGet('/fletes?owner_id=eq.'+qs+'&order=fecha.desc&select=*'),
       _restGet('/analisis_suelo?usuario_id=eq.'+qs+'&order=fecha.desc&select=*'),
       _restGet('/lluvias?usuario_id=eq.'+qs+'&order=fecha.desc&select=*'),
+      _restGet('/campanas?usuario_id=eq.'+qs+'&order=anio.desc&select=*'),
     ])
     if (results[0].status==='fulfilled' && Array.isArray(results[0].value)) gastos = results[0].value
     if (results[1].status==='fulfilled' && Array.isArray(results[1].value)) gastosEstructura = results[1].value
@@ -4808,6 +4810,7 @@ async function _refrescarRentabilidadVistaActual(opts) {
     if (results[3].status==='fulfilled' && Array.isArray(results[3].value)) fletes = results[3].value
     if (results[4].status==='fulfilled' && Array.isArray(results[4].value)) analisisS = results[4].value
     if (results[5].status==='fulfilled' && Array.isArray(results[5].value)) lluvias = results[5].value
+    if (results[6].status==='fulfilled' && Array.isArray(results[6].value)) window.campanas = results[6].value
     try { _guardarCache() } catch(e) {}
     // Re-render de lo que esté visible
     if (opts.renderCampoRent !== false) {
@@ -4826,6 +4829,9 @@ async function _refrescarRentabilidadVistaActual(opts) {
     try {
       if (typeof renderDetLluvias==='function' && document.getElementById('sec-lluvias')?.classList.contains('active')) renderDetLluvias()
     } catch(e) {}
+    // Si estamos en detalle de campo, refrescar el badge "🏁 Campaña cerrada"
+    // por si el bot acaba de cerrar la campaña.
+    try { if (typeof window._renderBadgeCampana === 'function') window._renderBadgeCampana() } catch(e) {}
   } catch(e) { console.warn('[Rentabilidad] refresh REST falló:', e.message) }
 }
 window._refrescarRentabilidadVistaActual = _refrescarRentabilidadVistaActual
@@ -10953,6 +10959,22 @@ var monedaGlobal    = 'USD'       // 'USD' | 'ARS'
 
 // Devuelve {start, end, label} de una campaña
 function getCampanaRange(id) {
+  // Campañas cerradas desde la tabla `campanas` tienen id "cerrada:<uuid>".
+  // El end es la fecha_cosecha; el start es Jul del año anterior al cosecha
+  // (ciclo agrícola). Se usa para que al elegir una campaña cerrada desde el
+  // selector se vean los datos del ciclo que acaba de terminar.
+  if (typeof id === 'string' && id.indexOf('cerrada:') === 0) {
+    var cUuid = id.slice('cerrada:'.length)
+    var reg = (window.campanas||[]).find(function(x){ return x.id === cUuid })
+    if (reg && reg.fecha_cosecha) {
+      var endC = new Date(reg.fecha_cosecha + 'T23:59:59')
+      // Start: Jul del año anterior al de la cosecha (ciclo campaña agrícola).
+      var startC = new Date(endC.getFullYear() - 1, 6, 1)
+      var yEnd = endC.getFullYear()
+      var lbl = 'Campaña ' + reg.anio + (reg.cultivo ? ' · ' + reg.cultivo : '')
+      return { start: startC, end: endC, label: lbl, cerrada: true, campanaReg: reg }
+    }
+  }
   // Primero verificar si es una campaña guardada en localStorage
   var saved = cargarCampanasGuardadas()
   var custom = saved.find(function(c){ return c.id === id })
@@ -10985,10 +11007,13 @@ function filtrarCampana(arr) {
   })
 }
 
-// Detecta todas las campañas: auto-detectadas por fecha + las guardadas manualmente
+// Detecta todas las campañas: auto-detectadas por fecha + guardadas manualmente
+// + CERRADAS (registros de la tabla campanas con fecha_cosecha). Las cerradas
+// se muestran SIEMPRE, incluso si el año coincide con el rango de la campaña
+// actual — así después de cerrar con el bot aparece en el dropdown.
 function detectarCampanas() {
   var set = {}
-  // Auto-detectar desde datos
+  // Auto-detectar desde datos (gastos + lluvias).
   var fuentes = [gastos, lluvias].reduce(function(a,b){return a.concat(b)},[])
   fuentes.forEach(function(item) {
     if (!item.fecha) return
@@ -11000,19 +11025,56 @@ function detectarCampanas() {
   var hoy = new Date()
   var yActual = hoy.getMonth()>=6 ? hoy.getFullYear() : hoy.getFullYear()-1
   var actualLabel = yActual + '/' + String(yActual+1).slice(2)
-  // Agregar campañas guardadas manualmente (con sus IDs custom)
+  // Agregar campañas guardadas manualmente (con sus IDs custom).
   var saved = cargarCampanasGuardadas()
   saved.forEach(function(c) {
-    // No incluir si el id coincide con la campaña actual
     if (c.id !== actualLabel) set[c.id] = { id: c.id, nombre: c.nombre, type: 'custom' }
   })
-  // Filtrar la actual y ordenar por fecha de inicio desc
+  // Campañas CERRADAS desde la tabla `campanas` (bot WhatsApp o modal).
+  // Filtradas al campo activo si hay uno abierto en detalle, para no ensuciar
+  // el dropdown con cierres de otros campos.
+  var cerradas = (window.campanas||[]).filter(function(x){ return x && x.fecha_cosecha })
+  if (typeof campoDet !== 'undefined' && campoDet) {
+    cerradas = cerradas.filter(function(x){ return x.campo_id === campoDet })
+  }
+  cerradas.forEach(function(x){
+    var id = 'cerrada:' + x.id
+    var fech = _parseFechaLocal(x.fecha_cosecha)
+    var fechaCorta = fech ? (String(fech.getDate()).padStart(2,'0')+'/'+String(fech.getMonth()+1).padStart(2,'0')+'/'+fech.getFullYear()) : ''
+    var nombre = '🏁 Campaña ' + x.anio + (x.cultivo ? ' · '+x.cultivo : '')
+                + (fechaCorta ? ' · '+fechaCorta : '')
+    set[id] = { id: id, nombre: nombre, type: 'cerrada' }
+  })
+  // Devuelve todo menos la actual por calendario; las cerradas se mantienen
+  // aunque caigan en ese rango (es justamente para que aparezcan).
   return Object.values(set)
     .filter(function(c){ return c.id !== actualLabel })
     .sort(function(a,b){
       var ra = getCampanaRange(a.id), rb = getCampanaRange(b.id)
       return rb.start - ra.start
     })
+}
+
+// Muestra el chip "🏁 Campaña X de {cultivo} · cosechada el DD/MM/YYYY" en
+// el header del campo cuando en la ventana `campanaActivaId` hay un registro
+// de la tabla `campanas` para ese campo con fecha_cosecha.
+window._renderBadgeCampana = function() {
+  var el = document.getElementById('det-campo-cerrada')
+  if (!el) return
+  if (typeof campoDet === 'undefined' || !campoDet) { el.style.display = 'none'; return }
+  var r
+  try { r = getCampanaRange(campanaActivaId || 'actual') } catch(e) { el.style.display = 'none'; return }
+  var cerrada = (window.campanas||[]).find(function(x){
+    if (!x || x.campo_id !== campoDet || !x.fecha_cosecha) return false
+    var d = _parseFechaLocal(x.fecha_cosecha)
+    return d && d >= r.start && d <= r.end
+  })
+  if (!cerrada) { el.style.display = 'none'; return }
+  var f = _parseFechaLocal(cerrada.fecha_cosecha)
+  var fechaStr = f ? (String(f.getDate()).padStart(2,'0')+'/'+String(f.getMonth()+1).padStart(2,'0')+'/'+f.getFullYear()) : ''
+  el.textContent = '🏁 Campaña ' + cerrada.anio + (cerrada.cultivo ? ' de '+cerrada.cultivo : '')
+                 + (fechaStr ? ' · cosechada el '+fechaStr : '')
+  el.style.display = ''
 }
 
 window.setCampanaGlobal = function(id, btn) {
@@ -11032,6 +11094,8 @@ window.setCampanaGlobal = function(id, btn) {
   // Ocultar panel
   var panel = document.getElementById('panel-campanas-ant')
   if (panel) panel.style.display = 'none'
+  // Refrescar el badge de campaña cerrada del campo activo.
+  try { window._renderBadgeCampana() } catch(e) {}
   // Re-renderizar todo
   renderTodosLosTabsCampo()
 }
@@ -17357,6 +17421,7 @@ window.abrirCampo = function(id) {
   document.getElementById('det-campo-nombre').textContent = c.nombre
   document.getElementById('det-campo-meta').textContent = (c.hectareas||0).toLocaleString('es-AR') + ' ha · ' + (c.cultivo||'Sin cultivo') + ' · ' + (c.tenencia||'propio') + (c.provincia?' · '+c.provincia:'')
   try { _ui2RenderCampoHdr(c) } catch(e) {}
+  try { window._renderBadgeCampana() } catch(e) {}
   document.querySelectorAll('.modulo').forEach(function(m){m.classList.remove('active')})
   document.getElementById('mod-campo-detalle').classList.add('active')
   document.querySelectorAll('.anl').forEach(function(b){b.classList.remove('active')})

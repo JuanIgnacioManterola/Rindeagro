@@ -3803,9 +3803,9 @@ html.ui-v2 .notif-empty{font-size:14px;padding:36px 20px}
             <div style="border:1px solid var(--borde);border-radius:9px;margin-bottom:8px;overflow:hidden">
               <div style="padding:10px 14px;background:var(--crema);font-size:13px;font-weight:700;color:var(--texto)">Macronutrientes</div>
               <div style="padding:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px">
-                <div class="fg" style="margin:0"><label class="fl">N total (ppm)</label><input class="fi" type="number" id="s-n-m" placeholder="175" min="0" step="1" oninput="_sueloSemaforoLive()"/></div>
+                <div class="fg" style="margin:0"><label class="fl">N total (%)</label><input class="fi" type="number" id="s-n-m" placeholder="0.18" min="0" step="0.01" oninput="_sueloSemaforoLive()"/></div>
                 <div class="fg" style="margin:0"><label class="fl">P Bray (ppm)</label><input class="fi" type="number" id="s-p-m" placeholder="18" min="0" step="1" oninput="_sueloSemaforoLive()"/></div>
-                <div class="fg" style="margin:0"><label class="fl">K (ppm)</label><input class="fi" type="number" id="s-k-m" placeholder="260" min="0" step="1" oninput="_sueloSemaforoLive()"/></div>
+                <div class="fg" style="margin:0"><label class="fl">K (meq/100g)</label><input class="fi" type="number" id="s-k-m" placeholder="0.8" min="0" step="0.01" oninput="_sueloSemaforoLive()"/></div>
                 <div class="fg" style="margin:0"><label class="fl">S (ppm)</label><input class="fi" type="number" id="s-s-m" placeholder="10" min="0" step="1" oninput="_sueloSemaforoLive()"/></div>
               </div>
             </div>
@@ -6440,23 +6440,26 @@ window.renderSuelo = function() {
   var selEl = document.getElementById('suelo-cultivo-sel')
   if (!selEl) return
   var cultivo = selEl.value
+  // N en %, K en meq/100g (unidades de laboratorio argentino — ver semáforo
+  // del detalle del campo para la fuente).
   var RANGOS = {
-    soja: {N:[150,280],P:[18,40],K:[250,400],S:[10,25],MO:[3.0,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,2.0]},
-    maiz: {N:[180,300],P:[20,45],K:[280,450],S:[12,28],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.2,3.0],B:[0.5,2.0]},
-    trigo:{N:[130,250],P:[15,35],K:[220,380],S:[8,22],MO:[2.5,4.5],pH:[5.8,7.0],Zn:[0.8,2.5],B:[0.4,1.8]},
-    girasol:{N:[140,260],P:[16,38],K:[240,400],S:[15,30],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,2.0]},
+    soja: {N:[0.14,0.25],P:[15,25],K:[0.3,1.0],S:[10,25],MO:[3.0,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,1.5]},
+    maiz: {N:[0.18,0.30],P:[20,30],K:[0.3,1.0],S:[12,28],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.2,3.0],B:[0.5,1.5]},
+    trigo:{N:[0.13,0.25],P:[15,20],K:[0.3,0.8],S:[8,22],MO:[2.5,4.5],pH:[5.8,7.0],Zn:[0.8,2.5],B:[0.4,1.2]},
+    girasol:{N:[0.14,0.25],P:[16,25],K:[0.3,0.8],S:[15,30],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,1.5]},
   }
   var rangos = RANGOS[cultivo]||RANGOS.soja
   var ultimo = analisisS[0]
 
   var NUTRI = [
-    {key:'n_total',label:'Nitrógeno (N)',unidad:'ppm',r:rangos.N},
+    {key:'n_total',label:'Nitrógeno (N)',unidad:'%',r:rangos.N},
     {key:'p_disponible',label:'Fósforo disponible (P)',unidad:'ppm',r:rangos.P},
-    {key:'k',label:'Potasio (K)',unidad:'ppm',r:rangos.K},
+    {key:'k',label:'Potasio (K)',unidad:'meq/100g',r:rangos.K},
     {key:'s',label:'Azufre (S)',unidad:'ppm',r:rangos.S},
     {key:'materia_org',label:'Materia orgánica',unidad:'%',r:rangos.MO},
     {key:'ph',label:'pH del suelo',unidad:'',r:rangos.pH},
     {key:'zinc',label:'Zinc (Zn)',unidad:'ppm',r:rangos.Zn},
+    {key:'boro',label:'Boro (B)',unidad:'ppm',r:rangos.B},
   ]
 
   var elS = document.getElementById('suelo-semaforo')
@@ -14585,10 +14588,10 @@ window.exportarPDFSueloCampo = function() {
   if (!anals.length) { showToast('⚠️ Este campo no tiene análisis cargados','err'); return }
 
   var COLS = [
-    {key:'ph',           label:'pH',        full:'pH', r:[6.0,7.0],    fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}},
-    {key:'materia_org',  label:'MO %',      full:'Materia Orgánica (%)', r:[2.5,4.5], fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}},
-    {key:'p_disponible', label:'P (ppm)',   full:'Fósforo (ppm)',        r:[15,40],   fmt:function(v){return v!=null?Number(v).toFixed(1):'—'}},
-    {key:'k',            label:'K (ppm)',   full:'Potasio (ppm)',        r:[250,400], fmt:function(v){return v!=null?Number(v).toFixed(0):'—'}},
+    {key:'ph',           label:'pH',           full:'pH', r:[6.0,7.0],    fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}},
+    {key:'materia_org',  label:'MO %',         full:'Materia Orgánica (%)', r:[2.5,4.5], fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}},
+    {key:'p_disponible', label:'P (ppm)',      full:'Fósforo (ppm)',        r:[15,25],   fmt:function(v){return v!=null?Number(v).toFixed(1):'—'}},
+    {key:'k',            label:'K (meq/100g)', full:'Potasio (meq/100g)',   r:[0.3,1.0], fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}},
     {key:'n_total',      label:'N total %', full:'Nitrógeno total (%)',  r:[0.14,0.25],fmt:function(v){return v!=null?Number(v).toFixed(3):'—'}},
     {key:'s',            label:'S (ppm)',   full:'Azufre (ppm)',         r:[10,25],   fmt:function(v){return v!=null?Number(v).toFixed(1):'—'}}
   ]
@@ -16521,9 +16524,9 @@ function _sueloFileToB64(file) {
 function _sueloRevisarPaso2() {
   var d = window._sueloState.datos || {}
   var fields = [
-    {k:'n', l:'N total (ppm)', ph:'175'},
+    {k:'n', l:'N total (%)', ph:'0.18', step:'0.01'},
     {k:'p', l:'P Bray (ppm)', ph:'18'},
-    {k:'k', l:'K (ppm)', ph:'260'},
+    {k:'k', l:'K (meq/100g)', ph:'0.8', step:'0.01'},
     {k:'s', l:'S (ppm)', ph:'10'},
     {k:'ph', l:'pH', ph:'6.5', step:'0.1'},
     {k:'mo', l:'MO (%)', ph:'3.0', step:'0.1'},
@@ -16551,10 +16554,11 @@ function _sueloRevisarPaso2() {
 // Semáforo en vivo (modo manual) — actualiza el preview lateral cada vez que
 // el user tipea un valor en cualquier input.
 window._sueloSemaforoLive = function() {
-  // Rangos aproximados soja (default) — el semáforo es orientativo
-  var R = {n:[150,280],p:[18,40],k:[250,400],s:[10,25],mo:[3.0,5.0],ph:[6.0,7.0],zn:[1.0,3.0],b:[0.5,2.0]}
+  // Rangos aproximados soja (default) — el semáforo es orientativo.
+  // N en %, K en meq/100g (unidades de laboratorio argentino).
+  var R = {n:[0.14,0.25],p:[15,25],k:[0.3,1.0],s:[10,25],mo:[3.0,5.0],ph:[6.0,7.0],zn:[1.0,3.0],b:[0.5,1.5]}
   var LBL = {n:'N total',p:'P Bray',k:'K',s:'S',ph:'pH',mo:'MO',zn:'Zinc',b:'Boro'}
-  var UNIT = {n:'',p:'',k:'',s:'',ph:'',mo:'%',zn:'',b:''}
+  var UNIT = {n:'%',p:'ppm',k:'meq/100g',s:'ppm',ph:'',mo:'%',zn:'ppm',b:'ppm'}
   var el = document.getElementById('suelo-semaforo-preview')
   if (!el) return
   var rows = Object.keys(R).map(function(k){
@@ -16909,7 +16913,7 @@ window.descargarBackupCSV = function() {
       { header: 'pH',         value: function(a){ return a.ph||'' } },
       { header: 'MO %',       value: function(a){ return a.materia_org||'' } },
       { header: 'P disponible (ppm)', value: function(a){ return a.p_disponible||'' } },
-      { header: 'K (ppm)',    value: function(a){ return a.k||'' } },
+      { header: 'K (meq/100g)', value: function(a){ return a.k||'' } },
       { header: 'N total %',  value: function(a){ return a.n_total||'' } },
       { header: 'S (ppm)',    value: function(a){ return a.s||'' } },
       { header: 'Zinc (ppm)', value: function(a){ return a.zinc||'' } },
@@ -21199,18 +21203,27 @@ window.renderDetSuelo = function() {
     _dropdown.value = _normCult
   }
   var cultivo = (_dropdown && _dropdown.value) || _normCult
-  var RANGOS = {soja:{N:[150,280],P:[18,40],K:[250,400],S:[10,25],MO:[3.0,5.0],pH:[6.0,7.0],Zn:[1.0,3.0]},maiz:{N:[180,300],P:[20,45],K:[280,450],S:[12,28],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.2,3.0]},trigo:{N:[130,250],P:[15,35],K:[220,380],S:[8,22],MO:[2.5,4.5],pH:[5.8,7.0],Zn:[0.8,2.5]},girasol:{N:[140,260],P:[16,38],K:[240,400],S:[15,30],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.0,3.0]}}
+  // Unidades y rangos según estándares de laboratorio argentinos (INTA):
+  //   N total en % (no ppm — error anterior)
+  //   P Bray en ppm
+  //   K intercambiable en meq/100g (no ppm — error anterior)
+  //   S disponible en ppm
+  //   MO en %
+  //   pH sin unidad
+  //   Zn, B en ppm
+  var RANGOS = {soja:{N:[0.14,0.25],P:[15,25],K:[0.3,1.0],S:[10,25],MO:[3.0,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,1.5]},maiz:{N:[0.18,0.30],P:[20,30],K:[0.3,1.0],S:[12,28],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.2,3.0],B:[0.5,1.5]},trigo:{N:[0.13,0.25],P:[15,20],K:[0.3,0.8],S:[8,22],MO:[2.5,4.5],pH:[5.8,7.0],Zn:[0.8,2.5],B:[0.4,1.2]},girasol:{N:[0.14,0.25],P:[16,25],K:[0.3,0.8],S:[15,30],MO:[2.8,5.0],pH:[6.0,7.0],Zn:[1.0,3.0],B:[0.5,1.5]}}
   var rangos = RANGOS[cultivo]||RANGOS.soja
   var anals = analisisS.filter(function(a){return a.campo_id===campoDet})
   var ultimo = anals[0]
   var NUTRI = [
-    {key:'n_total',label:'Nitrógeno (N)',full:'Nitrógeno total — motor del crecimiento vegetativo. Bajo → aplicar UAN, urea o sulfato de amonio.',unidad:'ppm',r:rangos.N},
-    {key:'p_disponible',label:'Fósforo (P)',full:'Fósforo disponible (Bray) — clave para raíz y macollaje. Bajo → aplicar MAP, DAP o SFT.',unidad:'ppm',r:rangos.P},
-    {key:'k',label:'Potasio (K)',full:'Potasio intercambiable — regula agua y resistencia. Raramente limitante en pampeana húmeda.',unidad:'ppm',r:rangos.K},
-    {key:'s',label:'Azufre (S)',full:'Azufre disponible — síntesis de proteínas. Bajo → aplicar sulfato de amonio o azufre elemental.',unidad:'ppm',r:rangos.S},
-    {key:'materia_org',label:'Materia orgánica',full:'Materia orgánica (%) — reservorio de nutrientes y estructura. Baja → rotación con gramíneas + incorporar residuos.',unidad:'%',r:rangos.MO},
-    {key:'ph',label:'pH',full:'pH — acidez/basicidad del suelo. < 5.8 muy ácido, considerar encalado. > 7.5 alcalino, verificar disponibilidad de micronutrientes.',unidad:'',r:rangos.pH},
-    {key:'zinc',label:'Zinc',full:'Zinc — micronutriente clave para maíz especialmente. Bajo → aplicar zinc quelatado foliar en V4-V6.',unidad:'ppm',r:rangos.Zn}
+    {key:'n_total',label:'Nitrógeno (N)',full:'Nitrógeno total.',unidad:'%',r:rangos.N},
+    {key:'p_disponible',label:'Fósforo (P)',full:'Fósforo disponible (Bray).',unidad:'ppm',r:rangos.P},
+    {key:'k',label:'Potasio (K)',full:'Potasio intercambiable.',unidad:'meq/100g',r:rangos.K},
+    {key:'s',label:'Azufre (S)',full:'Azufre disponible.',unidad:'ppm',r:rangos.S},
+    {key:'materia_org',label:'Materia orgánica',full:'Materia orgánica.',unidad:'%',r:rangos.MO},
+    {key:'ph',label:'pH',full:'pH del suelo.',unidad:'',r:rangos.pH},
+    {key:'zinc',label:'Zinc',full:'Zinc disponible.',unidad:'ppm',r:rangos.Zn},
+    {key:'boro',label:'Boro',full:'Boro disponible.',unidad:'ppm',r:rangos.B}
   ]
   var elS = document.getElementById('det-suelo-semaforo')
   if(!ultimo){elS.innerHTML='<div class="empty"><div class="empty-i">🔬</div><div class="empty-t">Sin análisis</div><div class="empty-s">Cargá un análisis de laboratorio.</div></div>';return}
@@ -21234,7 +21247,7 @@ window.renderDetSuelo = function() {
         {key:'ph',           label:'pH',          full:'pH (acidez del suelo)',       fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}, r:rangos.pH},
         {key:'materia_org',  label:'MO %',        full:'Materia Orgánica (%)',       fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}, r:rangos.MO},
         {key:'p_disponible', label:'P (ppm)',     full:'Fósforo disponible (ppm)',    fmt:function(v){return v!=null?Number(v).toFixed(1):'—'}, r:rangos.P},
-        {key:'k',            label:'K (ppm)',     full:'Potasio intercambiable (ppm)',fmt:function(v){return v!=null?Number(v).toFixed(0):'—'}, r:rangos.K},
+        {key:'k',            label:'K (meq/100g)', full:'Potasio intercambiable (meq/100g)',fmt:function(v){return v!=null?Number(v).toFixed(2):'—'}, r:rangos.K},
         {key:'n_total',      label:'N total %',   full:'Nitrógeno total (%)',         fmt:function(v){return v!=null?Number(v).toFixed(3):'—'}, r:[0.14, 0.25]},
         {key:'s',            label:'S (ppm)',     full:'Azufre disponible (ppm)',     fmt:function(v){return v!=null?Number(v).toFixed(1):'—'}, r:rangos.S}
       ]
